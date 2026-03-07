@@ -101,15 +101,26 @@ def compress(array):
     return compress_data
 
 def plt_diff(diff_map, save_path, upper_boundary=64):
-    fig = plt.figure()
+    h, w = diff_map.shape[:2]
+    fig = plt.figure(figsize=(w/100, h/100), dpi=100, frameon=False)
     plt.xticks([])
     plt.yticks([])
-    plt.imshow(diff_map, cmap=plt.get_cmap('viridis', 256), vmin=0, vmax=upper_boundary)
-    plt.axis("off")
-    fig.savefig(save_path, bbox_inches='tight', pad_inches=0)
+    plt.imshow(
+        diff_map, 
+        cmap=plt.get_cmap('viridis', 256), 
+        vmin=0, 
+        vmax=upper_boundary,
+        extent=[0, w, 0, h]
+    )
+    plt.subplots_adjust(left=0, right=1, top=1, bottom=0)
+    fig.savefig(
+        save_path, 
+        dpi=100,
+        bbox_inches='tight', 
+        pad_inches=0
+    )
     plt.close()
     return
-
 
 def plt_colorbar(save_path):
     plt.figure()
@@ -259,3 +270,106 @@ def plot_psnr_curve(load_path):
     plt.close()
 
     return
+
+def generate_patch(lrms, hrpan, model, size=64, recon_size=48, ratio=4):
+    """
+    Generate high-resolution multispectral image using patch-based processing
+    
+    Args:
+        lrms: Low-resolution multispectral image (B, C, H, W)
+        hrpan: High-resolution panchromatic image (B, C, H, W)
+        model: PyTorch model for super-resolution
+        size: Patch size for processing
+        recon_size: Reconstruction size (output patch size)
+        ratio: Upscaling ratio
+    
+    Returns:
+        test_label: Generated high-resolution multispectral image (B, C, H, W)
+    """
+    B, C, M, N = hrpan.shape
+    B, C_lrms, m, n = lrms.shape
+    device = lrms.device
+
+    left_pad = (size - recon_size) // 2
+    
+    '''
+        testing
+    ---------------
+    |     rec     |
+    |   -------   |
+    |   |     |   |
+    |   |     |   |
+    |   -------   |
+    |             |
+    ---------------
+    |pad|
+    '''
+    
+    # Ensure tensors are on the correct device
+    used_lrms = lrms.float().to(device)
+    used_hrpan = hrpan.float().to(device)
+    
+    new_M = min(M, m * ratio)
+    new_N = min(N, n * ratio)
+    
+    # Initialize output tensor (B, C, H, W)
+    test_label = torch.zeros((B, C_lrms, new_M, new_N), dtype=torch.float32, device=device)
+    
+    # Crop to valid region
+    used_lrms = used_lrms[:, :, :new_M//ratio, :new_N//ratio]
+    used_hrpan = used_hrpan[:, :, :new_M, :new_N]
+    
+    # Apply symmetric padding (B, C, H, W)
+    pad_lrhs_h = (left_pad//ratio, size//ratio)
+    pad_lrhs_w = (left_pad//ratio, size//ratio)
+    used_lrms = torch.nn.functional.pad(used_lrms, (pad_lrhs_w[0], pad_lrhs_w[1], pad_lrhs_h[0], pad_lrhs_h[1]), mode='reflect')
+    
+    pad_hrms_h = (left_pad, size)
+    pad_hrms_w = (left_pad, size)
+    used_hrpan = torch.nn.functional.pad(used_hrpan, (pad_hrms_w[0], pad_hrms_w[1], pad_hrms_h[0], pad_hrms_h[1]), mode='reflect')
+    
+    model.eval()
+    with torch.no_grad():
+        for batch_idx in range(B):  # Handle batch dimension
+            for h in range(0, new_M, recon_size):
+                eval_lrms = []
+                eval_hrpan = []
+                w_positions = []
+                
+                for w in range(0, new_N, recon_size):
+                    # Extract patches (C, H, W)
+                    temp_lrms = used_lrms[batch_idx, :, int(h/ratio):int((h+size)/ratio), int(w/ratio):int((w+size)/ratio)] 
+                    temp_hrpan = used_hrpan[batch_idx, :, h:h+size, w:w+size]
+                    
+                    eval_lrms.append(temp_lrms)
+                    eval_hrpan.append(temp_hrpan)
+                    w_positions.append(w)
+                
+                # Stack patches along batch dimension (num_patches, C, H, W)
+                if eval_lrms:  # Check if list is not empty
+                    eval_lrms = torch.stack(eval_lrms, dim=0)
+                    eval_hrpan = torch.stack(eval_hrpan, dim=0)
+                    
+                    # Model inference
+                    # print(eval_lrms.shape, eval_hrpan.shape)
+                    all_fake = model(eval_lrms, eval_hrpan)
+                    
+                    # Remove padding (num_patches, C, H, W) -> (num_patches, C, recon_size, recon_size)
+                    all_fake = all_fake[:, :, left_pad:(size-left_pad), left_pad:(size-left_pad)]
+                    
+                    # Process each patch individually
+                    for i, w in enumerate(w_positions):
+                        patch = all_fake[i]  # (C, recon_size, recon_size)
+                        
+                        # Handle width dimension for boundary patches
+                        current_width = min(recon_size, new_N - w)
+                        # Handle height dimension for boundary patches  
+                        current_height = min(recon_size, new_M - h)
+                        
+                        # Extract the valid region of the patch
+                        valid_patch = patch[:, :current_height, :current_width]
+                        
+                        # Assign to output tensor
+                        test_label[batch_idx, :, h:h+current_height, w:w+current_width] = valid_patch
+    
+    return test_label  # Returns PyTorch tensor in (B, C, H, W) format

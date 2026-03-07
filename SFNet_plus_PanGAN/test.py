@@ -115,7 +115,7 @@ def main(args):
             pan_tensor = torch.from_numpy(pan.astype(numpy.float64)).permute(2, 0, 1).unsqueeze(0)
             fused_tensor = torch.from_numpy(fused.astype(numpy.float64)).permute(2, 0, 1).unsqueeze(0)
 
-            qnr, f_lambda, d_s = quality_index.calc_qnr_mosaic(fused_tensor.to(device), mosaic_tensor.to(device), pan_tensor.to(device), msfa_kernel.to(device), patch_size=args.patch_size, scale_factor=2, p=0.3, q=1, alpha=0.8, beta=1.2)
+            qnr, f_lambda, d_s = quality_index.calc_qnr_mosaic(fused_tensor.to(device), mosaic_tensor.to(device), pan_tensor.to(device), msfa_kernel.to(device), patch_size=args.patch_size, scale_factor=2, p=1, q=1, alpha=1, beta=1)
             qnr_avg += qnr.item()
             d_lambda_avg += f_lambda.item()
             d_s_avg += d_s.item()

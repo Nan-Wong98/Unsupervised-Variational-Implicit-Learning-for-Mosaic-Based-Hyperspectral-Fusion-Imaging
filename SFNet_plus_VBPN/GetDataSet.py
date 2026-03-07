@@ -85,13 +85,11 @@ class MakeSimulateDatasetforDemosaic(Dataset):
             for hrms_name in tqdm.tqdm(hrms_imgs):
                 if args.dataset == "CAVE":
                     hrms = scio.loadmat(os.path.join(base_path, hrms_name))["b"]
-                elif args.dataset == "ICVL":
-                    hrms = h5py.File(os.path.join(base_path, hrms_name))["rad"][:]
-                    hrms = numpy.rot90(hrms.transpose(2, 1, 0))
-                    hrms /= hrms.max((0, 1))
-                hrms_select_bands = hrms[:hrms.shape[0]//(args.msfa_size*args.spatial_ratio)*(args.msfa_size*args.spatial_ratio),
-                                        :hrms.shape[1]//(args.msfa_size*args.spatial_ratio)*(args.msfa_size*args.spatial_ratio),
-                                        12:28].astype(numpy.float32)
+                    hrms = hrms[:, :, 12:28]
+                elif args.dataset == "chikusei":
+                    hrms = scio.loadmat(os.path.join(base_path, hrms_name))["chikusei"]
+                hrms = hrms[:hrms.shape[0]//(args.msfa_size*args.spatial_ratio)*(args.msfa_size*args.spatial_ratio),
+                                        :hrms.shape[1]//(args.msfa_size*args.spatial_ratio)*(args.msfa_size*args.spatial_ratio)].astype(numpy.float32)
 
                 MSFA = numpy.array([[0, 1, 2, 3],
                                     [4, 5, 6, 7],
@@ -100,7 +98,7 @@ class MakeSimulateDatasetforDemosaic(Dataset):
                 
                 # MS simulate
                 # downsampling
-                ms_tensor = torch.from_numpy(hrms_select_bands).permute(2, 0, 1).unsqueeze(0)
+                ms_tensor = torch.from_numpy(hrms).permute(2, 0, 1).unsqueeze(0)
                 lrms_tensor = torch.nn.functional.avg_pool2d(ms_tensor, 2, 2)
                 lrms = lrms_tensor[0].permute(1, 2, 0).numpy()
 
@@ -115,7 +113,7 @@ class MakeSimulateDatasetforDemosaic(Dataset):
                 # PAN simulate
                 spe_res = numpy.array([1., 1, 2, 4, 8, 9, 10, 12, 16, 12, 10, 9, 7, 3, 2, 1])
                 spe_res /= spe_res.sum()
-                pan = numpy.sum(hrms_select_bands * spe_res, axis=-1, keepdims=True)
+                pan = numpy.sum(hrms * spe_res, axis=-1, keepdims=True)
                 # adding noise, set numpy.random.seed(42)
                 std = numpy.random.uniform(args.noise_level[0], args.noise_level[1])
                 pan_noise = pan + numpy.random.normal(size=pan.shape) * std
@@ -233,13 +231,11 @@ class MakeSimulateDatasetforPansharpening(Dataset):
             for hrms_name in tqdm.tqdm(hrms_imgs):
                 if args.dataset == "CAVE":
                     hrms = scio.loadmat(os.path.join(base_path, hrms_name))["b"]
-                elif args.dataset == "ICVL":
-                    hrms = h5py.File(os.path.join(base_path, hrms_name))["rad"][:]
-                    hrms = numpy.rot90(hrms.transpose(2, 1, 0))
-                    hrms /= hrms.max((0, 1))
-                hrms_select_bands = hrms[:hrms.shape[0]//(args.msfa_size*args.spatial_ratio)*(args.msfa_size*args.spatial_ratio),
-                                        :hrms.shape[1]//(args.msfa_size*args.spatial_ratio)*(args.msfa_size*args.spatial_ratio),
-                                        12:28].astype(numpy.float32)
+                    hrms = hrms[:, :, 12:28]
+                elif args.dataset == "chikusei":
+                    hrms = scio.loadmat(os.path.join(base_path, hrms_name))["chikusei"]
+                hrms = hrms[:hrms.shape[0]//(args.msfa_size*args.spatial_ratio)*(args.msfa_size*args.spatial_ratio),
+                                        :hrms.shape[1]//(args.msfa_size*args.spatial_ratio)*(args.msfa_size*args.spatial_ratio)].astype(numpy.float32)
 
                 MSFA = numpy.array([[0, 1, 2, 3],
                                     [4, 5, 6, 7],
@@ -248,7 +244,7 @@ class MakeSimulateDatasetforPansharpening(Dataset):
 
                 # MS simulate
                 # downsampling
-                ms_tensor = torch.from_numpy(hrms_select_bands).permute(2, 0, 1).unsqueeze(0)
+                ms_tensor = torch.from_numpy(hrms).permute(2, 0, 1).unsqueeze(0)
                 lrms_tensor = torch.nn.functional.avg_pool2d(ms_tensor, 2, 2)
                 lrms = lrms_tensor[0].permute(1, 2, 0).numpy()
 
@@ -263,7 +259,7 @@ class MakeSimulateDatasetforPansharpening(Dataset):
                 # PAN simulate
                 spe_res = numpy.array([1., 1, 2, 4, 8, 9, 10, 12, 16, 12, 10, 9, 7, 3, 2, 1])
                 spe_res /= spe_res.sum()
-                pan = numpy.sum(hrms_select_bands * spe_res, axis=-1, keepdims=True)
+                pan = numpy.sum(hrms * spe_res, axis=-1, keepdims=True)
                 # adding noise, set numpy.random.seed(42)
                 std = numpy.random.uniform(args.noise_level[0], args.noise_level[1])
                 pan_noise = pan + numpy.random.normal(size=pan.shape) * std
@@ -285,7 +281,7 @@ class MakeSimulateDatasetforPansharpening(Dataset):
                     self.mosaic.append(mosaic_noise)
                     self.lrms.append(demosaic)
                     self.pan.append(pan_noise)
-                    self.hrms.append(hrms_select_bands)
+                    self.hrms.append(hrms)
 
             with open(cache_path, "wb") as f:
                 pickle.dump([self.mosaic, self.lrms, self.pan, self.hrms], f)

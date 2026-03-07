@@ -18,7 +18,7 @@ def visual_rgb(args):
         os.makedirs(args.save_path)
 
     print(f"Start to visualize RGB: {files}")
-    rgb_bands = [0, 1, 13]
+    rgb_bands = [2, 7, 12]
     for file in tqdm.tqdm(files):
         id = file.split(".")[0]
         file = os.path.join(args.mat_path, file)
@@ -48,10 +48,13 @@ def visual_rgb(args):
         else:
             raise ValueError(f"Incorrect data_type: {args.data_type}.")
 
-        if mat.dtype == numpy.int16:
-            rgb = numpy.clip(numpy.round(mat / 2**12 * 2 * 255), 0, 255)
+        if "chikusei" in args.mat_path:
+            rgb = numpy.clip(numpy.round(mat*2*255), 0, 255)
         else:
-            rgb = numpy.clip(numpy.round(mat*255), 0, 255)
+            if mat.dtype == numpy.int16:
+                rgb = numpy.clip(numpy.round(mat / 2**12 * 2 * 255), 0, 255)
+            else:
+                rgb = numpy.clip(numpy.round(mat*255), 0, 255)
         cv2.imwrite(os.path.join(args.save_path, name), rgb)
 
         if rgb.shape[-1] == 1:
@@ -100,7 +103,6 @@ def visual_diffmap(args):
         utils.plt_diff(mae_diff, os.path.join(args.save_path, f"mae_{id}.png"), upper_boundary=args.mae_level)
         if args.detach == True:
             rgb = cv2.imread(os.path.join(args.save_path, f"mae_{id}.png"))
-            rgb = cv2.resize(rgb, dsize=(mae_diff.shape[1], mae_diff.shape[0]), interpolation=cv2.INTER_CUBIC)
             detach1, detach2, data_with_box, args.detach_size, args.detach_coordinate = utils.region_detach(rgb, args.detach_size,
                                                                                                   args.detach_coordinate,
                                                                                                   box_width=args.boxwidth,
@@ -121,7 +123,6 @@ def visual_diffmap(args):
 
         if args.detach == True:
             rgb = cv2.imread(os.path.join(args.save_path, f"sam_{id}.png"))
-            rgb = cv2.resize(rgb, dsize=(mae_diff.shape[1], mae_diff.shape[0]), interpolation=cv2.INTER_CUBIC)
             detach1, detach2, data_with_box, args.detach_size, args.detach_coordinate = utils.region_detach(rgb, args.detach_size,
                                                                                                   args.detach_coordinate,
                                                                                                   box_width=args.boxwidth,
