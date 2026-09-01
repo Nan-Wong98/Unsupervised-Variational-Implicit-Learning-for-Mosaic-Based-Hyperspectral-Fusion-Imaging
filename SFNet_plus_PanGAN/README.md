@@ -15,7 +15,7 @@ Dataset/
 ├── CAVE/
 │ ├── train/
 │ └── test/
-├── ICVL/
+├── Chikusei/
 │ ├── train/
 │ └── test/
 └── real_world/
